@@ -1,4 +1,5 @@
 import { lessonAttendance, lessonEntries } from '../../lib/lessonAttendance.js'
+import { syncAnnualWorkload } from '../../lib/annualWorkload.js'
 /**
  * Journal List Sync Feature
  *
@@ -1678,6 +1679,8 @@ class JournalListSyncFeature extends BaseFeature {
 
         // Make the actual API call
         const response = await this.api.kriit.post('/subjects/getDifferences', payload)
+        // Workload sync is independent of the journal and grade comparison.
+        syncAnnualWorkload(this.api).catch(error => Logger.warning(`Õppeaasta koormust ei saanud uuendada: ${error.message}`))
         // Ensure runtime container exists
         if (!window.journalListSync) window.journalListSync = {}
 
