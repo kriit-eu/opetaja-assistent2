@@ -27,6 +27,7 @@ import { sendOutcomeEntriesToKriit } from './OutComes.js'
 import { notifyKriitGradesSynced, buildGradesForNotification } from './KriitSyncNotifier.js'
 import { getSchoolId } from '../../lib/schoolId.js'
 import { resolveLessonPlanDate, resolveStudyYearIdFromText } from '../../lib/studyYear.js'
+import { buildJournalStudentRoster, resolveJournalStudentGroups, resolveStudentName } from '../../lib/journalStudentRoster.js'
 
 class JournalListSyncFeature extends BaseFeature {
   /**
@@ -1034,12 +1035,7 @@ class JournalListSyncFeature extends BaseFeature {
           }
 
           // Handle multigroup journals by creating separate entries for each group
-          const studentGroups = []
-          if (Array.isArray(journalInfo.studentGroups) && journalInfo.studentGroups.length > 0) {
-            studentGroups.push(...journalInfo.studentGroups)
-          } else if (Array.isArray(journalStudents) && journalStudents.length > 0 && journalStudents[0].studentGroup) {
-            studentGroups.push(journalStudents[0].studentGroup)
-          }
+          const studentGroups = resolveJournalStudentGroups(journalInfo, journalStudents)
 
           // If no groups found, create a single entry with empty group name
           if (studentGroups.length === 0) {
@@ -1048,6 +1044,7 @@ class JournalListSyncFeature extends BaseFeature {
               subjectExternalId: id,
               groupName: '',
               teachers,
+              students: buildJournalStudentRoster(journalStudents, studentMap, studentDetailsMap),
               assignments,
               firstLessonDate,
               firstLessonDateIsApproximate,
@@ -1092,6 +1089,7 @@ class JournalListSyncFeature extends BaseFeature {
               })
               .filter(assignment => assignment.results.length > 0) // Only include assignments with students
 
+            const students = buildJournalStudentRoster(journalStudents, studentMap, studentDetailsMap, groupName)
             const attendance = lessonAttendance(journalEntries, journalEntriesWithGrades || [], journalStudents,
               groupName, journalInfo.studentGroups || [])
             groupJournalEntries.push({
@@ -1100,6 +1098,7 @@ class JournalListSyncFeature extends BaseFeature {
               subjectExternalId: id,
               groupName,
               teachers,
+              students,
               assignments: filteredAssignments,
               firstLessonDate,
               firstLessonDateIsApproximate,
@@ -1174,7 +1173,7 @@ class JournalListSyncFeature extends BaseFeature {
 
             const cachedStudent = {
               personalCode: studentDetails.person.idcode,
-              name: journalStudent.fullname || `${journalStudent.firstname} ${journalStudent.lastname}`,
+              name: resolveStudentName(journalStudent, studentDetails),
               isActive: isActive,
               isDeleted: isDeleted,
               isGraduated: isGraduated
@@ -1229,7 +1228,7 @@ class JournalListSyncFeature extends BaseFeature {
           if (!details || !details.person || !details.person.idcode) return null
           return {
             personalCode: details.person.idcode,
-            name: journalStudent.fullname || `${journalStudent.firstname} ${journalStudent.lastname}`
+            name: resolveStudentName(journalStudent, details)
           }
         }
 

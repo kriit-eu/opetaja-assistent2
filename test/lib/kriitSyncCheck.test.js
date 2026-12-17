@@ -473,9 +473,18 @@ describe('kriitSyncCheck', () => {
       const result = await collectJournalData(mockApi, [{ id: 42, nameEt: 'Test' }])
 
       expect(result.length).toBe(1)
-      // Only student 100 should have results (101 failed)
-      const assignment = result[0].assignments
-      // No assignments since entries are empty, but student map should still work
+      // Only student 100 should be in roster (101 failed)
+      expect(result[0].assignments).toEqual([])
+      expect(result[0].students).toEqual([
+        {
+          studentPersonalCode: '39901011234',
+          studentName: 'Student A',
+          studentGroup: 'G1',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
       expect(result[0].subjectName).toBe('Test')
     })
 
@@ -520,6 +529,79 @@ describe('kriitSyncCheck', () => {
       expect(result.length).toBe(2)
       expect(result[0].groupName).toBe('G1')
       expect(result[1].groupName).toBe('G2')
+      expect(result[0].students).toEqual([
+        {
+          studentPersonalCode: '39901011234',
+          studentName: 'Student A',
+          studentGroup: 'G1',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
+      expect(result[1].students).toEqual([
+        {
+          studentPersonalCode: '49901015678',
+          studentName: 'Student B',
+          studentGroup: 'G2',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
+    })
+
+    it('should include group-filtered students even when multigroup journal has no assignments', async () => {
+      mockApi.tahvel.get = mock(async (endpoint) => {
+        if (endpoint === '/journals/55') {
+          return {
+            nameEt: 'No Assignments Multi',
+            journalTeachers: [],
+            studentGroups: ['G1', 'G2']
+          }
+        }
+        if (endpoint === '/journals/55/journalEntry') return { content: [] }
+        if (endpoint === '/journals/55/journalEntriesByDate') return []
+        if (endpoint === '/journals/55/journalStudents') {
+          return [
+            { id: 10, studentId: 100, fullname: 'Student A', studentGroup: 'G1' },
+            { id: 11, studentId: 101, fullname: 'Student B', studentGroup: 'G2' }
+          ]
+        }
+        if (endpoint === '/students/100') {
+          return { person: { idcode: '39901011234' }, status: 'OPPURSTAATUS_O' }
+        }
+        if (endpoint === '/students/101') {
+          return { person: { idcode: '49901015678' }, status: 'OPPURSTAATUS_L' }
+        }
+        return {}
+      })
+
+      const result = await collectJournalData(mockApi, [{ id: 55 }])
+
+      expect(result).toHaveLength(2)
+      expect(result[0].assignments).toEqual([])
+      expect(result[1].assignments).toEqual([])
+      expect(result[0].students).toEqual([
+        {
+          studentPersonalCode: '39901011234',
+          studentName: 'Student A',
+          studentGroup: 'G1',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
+      expect(result[1].students).toEqual([
+        {
+          studentPersonalCode: '49901015678',
+          studentName: 'Student B',
+          studentGroup: 'G2',
+          studentIsActive: false,
+          studentIsDeleted: false,
+          studentIsGraduated: true
+        }
+      ])
     })
   })
 
