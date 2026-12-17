@@ -4,6 +4,7 @@ import { cacheService } from '../services/CacheService.js'
 import { fetchTeacherJournals } from './fetchTeacherJournals.js'
 import { getSchoolId } from './schoolId.js'
 import { resolveLessonPlanDate } from './studyYear.js'
+import { buildJournalStudentRoster, resolveJournalStudentGroups, resolveStudentName } from './journalStudentRoster.js'
 
 // Cache expiration constants
 const ONE_HOUR_MS = 60 * 60 * 1000
@@ -301,12 +302,7 @@ export async function collectJournalData(api, journalList) {
       }
 
       // Resolve student groups
-      const studentGroups = []
-      if (Array.isArray(journalInfo.studentGroups) && journalInfo.studentGroups.length > 0) {
-        studentGroups.push(...journalInfo.studentGroups)
-      } else if (Array.isArray(journalStudents) && journalStudents.length > 0 && journalStudents[0].studentGroup) {
-        studentGroups.push(journalStudents[0].studentGroup)
-      }
+      const studentGroups = resolveJournalStudentGroups(journalInfo, journalStudents)
 
       const baseEntry = {
         subjectName: journalInfo.nameEt || journal.nameEt || '',
@@ -325,7 +321,11 @@ export async function collectJournalData(api, journalList) {
       }
 
       if (studentGroups.length === 0) {
-        return { ...baseEntry, groupName: '' }
+        return {
+          ...baseEntry,
+          groupName: '',
+          students: buildJournalStudentRoster(journalStudents, studentMap, studentDetailsMap)
+        }
       }
 
       // For multigroup journals, create separate entries per group
@@ -344,8 +344,9 @@ export async function collectJournalData(api, journalList) {
           })
           .filter(assignment => assignment.results.length > 0)
 
+        const students = buildJournalStudentRoster(journalStudents, studentMap, studentDetailsMap, groupName)
         const attendance = lessonAttendance(journalEntries, journalEntriesWithGrades || [], journalStudents, groupName, journalInfo.studentGroups || [])
-        return { ...baseEntry, groupName, assignments: filteredAssignments, ...(attendance && { lessonAttendance: attendance }) }
+        return { ...baseEntry, groupName, students, assignments: filteredAssignments, ...(attendance && { lessonAttendance: attendance }) }
       })
     } catch (error) {
       Logger.debug(`[kriitSyncCheck] Failed to process journal ${id}:`, error.message)
@@ -469,7 +470,7 @@ async function processStudentData(api, journalStudents) {
           studentId: journalStudent.studentId,
           data: {
             personalCode: details.person.idcode,
-            name: journalStudent.fullname || `${journalStudent.firstname} ${journalStudent.lastname}`,
+            name: resolveStudentName(journalStudent, details),
             isActive: details.status === 'OPPURSTAATUS_O',
             isDeleted: details.status === 'OPPURSTAATUS_K',
             isGraduated: details.status === 'OPPURSTAATUS_L'

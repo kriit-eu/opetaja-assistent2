@@ -4679,6 +4679,209 @@ describe("JournalListSync - Sync flow and lifecycle", () => {
       expect(result.length).toBe(2)
       expect(result[0].groupName).toBe('G1')
       expect(result[1].groupName).toBe('G2')
+      expect(result[0].assignments).toEqual([])
+      expect(result[1].assignments).toEqual([])
+      expect(result[0].students).toEqual([
+        {
+          studentPersonalCode: '50001010001',
+          studentName: 'A',
+          studentGroup: 'G1',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
+      expect(result[1].students).toEqual([
+        {
+          studentPersonalCode: '50001010002',
+          studentName: 'B',
+          studentGroup: 'G2',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
+    })
+
+    test('includes student roster in no-assignment journal with status flags and omits incomplete identities', async () => {
+      journalListSync.api = {
+        tahvel: {
+          get: mock(async (endpoint) => {
+            if (endpoint === '/journals/601') {
+              return {
+                id: 601,
+                nameEt: 'New Group Journal',
+                studentGroups: ['TAK25'],
+                journalTeachers: [{ id: 901, nameEt: 'Teacher One', fullname: 'Teacher One' }]
+              }
+            }
+            if (endpoint === '/journals/601/journalEntry') return { content: [], totalElements: 0 }
+            if (endpoint === '/journals/601/journalEntriesByDate') return []
+            if (endpoint === '/journals/601/journalStudents') {
+              return [
+                { id: 21, studentId: 2101, fullname: 'Active Learner', studentGroup: 'TAK25', status: 'OPPURSTAATUS_O' },
+                { id: 22, studentId: 2102, fullname: 'Academic Leave', studentGroup: 'TAK25', status: 'OPPURSTAATUS_A' },
+                { id: 23, studentId: 2103, fullname: 'Deleted Learner', studentGroup: 'TAK25', status: 'OPPURSTAATUS_K' },
+                { id: 24, studentId: 2104, fullname: 'Graduated Learner', studentGroup: 'TAK25', status: 'OPPURSTAATUS_L' },
+                { id: 25, studentId: 2105, fullname: '', studentGroup: 'TAK25', status: 'OPPURSTAATUS_O' },
+                { id: 26, fullname: 'Missing StudentId', studentGroup: 'TAK25', status: 'OPPURSTAATUS_O' },
+                { id: 27, studentId: 2107, fullname: 'Other Group', studentGroup: 'TAK24', status: 'OPPURSTAATUS_O' }
+              ]
+            }
+            if (endpoint === '/students/2101') return { id: 2101, person: { idcode: '60101010001' }, status: 'OPPURSTAATUS_O' }
+            if (endpoint === '/students/2102') return { id: 2102, person: { idcode: '60101010002' }, status: 'OPPURSTAATUS_A' }
+            if (endpoint === '/students/2103') return { id: 2103, person: { idcode: '60101010003' }, status: 'OPPURSTAATUS_K' }
+            if (endpoint === '/students/2104') return { id: 2104, person: { idcode: '60101010004' }, status: 'OPPURSTAATUS_L' }
+            if (endpoint === '/students/2105') return { id: 2105, person: { idcode: '60101010005' }, status: 'OPPURSTAATUS_O' }
+            if (endpoint === '/students/2107') return { id: 2107, person: { idcode: '60101010007' }, status: 'OPPURSTAATUS_O' }
+            if (endpoint.includes('/teachers')) return { content: [{ id: 901, name: 'Teacher One', idcode: '38001010001' }] }
+            if (endpoint.includes('/timetableevents')) return []
+            return null
+          }),
+          baseUrl: 'https://tahvel.edu.ee/hois_back'
+        },
+        kriit: { authToken: 'tkn', enabled: true }
+      }
+      journalListSync.journalLinks = [document.createElement('a')]
+
+      const result = await journalListSync.collectJournalData([{ __apiJournal: true, id: 601, nameEt: 'New Group Journal' }])
+
+      expect(result).toHaveLength(1)
+      expect(result[0].subjectExternalId).toBe(601)
+      expect(result[0].subjectName).toBe('New Group Journal')
+      expect(result[0].groupName).toBe('TAK25')
+      expect(result[0].assignments).toEqual([])
+      expect(result[0].students).toEqual([
+        {
+          studentPersonalCode: '60101010001',
+          studentName: 'Active Learner',
+          studentGroup: 'TAK25',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        },
+        {
+          studentPersonalCode: '60101010002',
+          studentName: 'Academic Leave',
+          studentGroup: 'TAK25',
+          studentIsActive: false,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        },
+        {
+          studentPersonalCode: '60101010003',
+          studentName: 'Deleted Learner',
+          studentGroup: 'TAK25',
+          studentIsActive: false,
+          studentIsDeleted: true,
+          studentIsGraduated: false
+        },
+        {
+          studentPersonalCode: '60101010004',
+          studentName: 'Graduated Learner',
+          studentGroup: 'TAK25',
+          studentIsActive: false,
+          studentIsDeleted: false,
+          studentIsGraduated: true
+        }
+      ])
+    })
+
+    test('includes students when journal has no studentGroups and no assignments', async () => {
+      journalListSync.api = {
+        tahvel: {
+          get: mock(async (endpoint) => {
+            if (endpoint === '/journals/602') {
+              return {
+                id: 602,
+                nameEt: 'Ungrouped Journal',
+                studentGroups: [],
+                journalTeachers: []
+              }
+            }
+            if (endpoint === '/journals/602/journalEntry') return { content: [], totalElements: 0 }
+            if (endpoint === '/journals/602/journalEntriesByDate') return []
+            if (endpoint === '/journals/602/journalStudents') {
+              return [
+                { id: 31, studentId: 3101, fullname: 'Ungrouped Student', status: 'OPPURSTAATUS_O' }
+              ]
+            }
+            if (endpoint === '/students/3101') return { id: 3101, person: { idcode: '60201010001' }, status: 'OPPURSTAATUS_O' }
+            if (endpoint.includes('/timetableevents')) return []
+            return null
+          }),
+          baseUrl: 'https://tahvel.edu.ee/hois_back'
+        },
+        kriit: { authToken: 'tkn', enabled: true }
+      }
+      journalListSync.journalLinks = [document.createElement('a')]
+
+      const result = await journalListSync.collectJournalData([{ __apiJournal: true, id: 602, nameEt: 'Ungrouped Journal' }])
+
+      expect(result).toHaveLength(1)
+      expect(result[0].groupName).toBe('')
+      expect(result[0].assignments).toEqual([])
+      expect(result[0].students).toEqual([
+        {
+          studentPersonalCode: '60201010001',
+          studentName: 'Ungrouped Student',
+          studentGroup: '',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
+    })
+
+    test('posts no-assignment journal with students roster to Kriit getDifferences', async () => {
+      const kriitPostMock = mock(async () => ({ differences: [], newAssignments: {} }))
+      journalListSync.api = {
+        tahvel: {
+          get: mock(async (endpoint) => {
+            if (endpoint === '/journals/603') {
+              return { id: 603, nameEt: 'Fresh Subject', studentGroups: ['IS26'], journalTeachers: [] }
+            }
+            if (endpoint === '/journals/603/journalEntry') return { content: [], totalElements: 0 }
+            if (endpoint === '/journals/603/journalEntriesByDate') return []
+            if (endpoint === '/journals/603/journalStudents') {
+              return [{ id: 41, studentId: 4101, fullname: 'Fresh Student', studentGroup: 'IS26', status: 'OPPURSTAATUS_O' }]
+            }
+            if (endpoint === '/students/4101') {
+              return { id: 4101, person: { idcode: '60301010001' }, status: 'OPPURSTAATUS_O' }
+            }
+            if (endpoint.includes('/timetableevents')) return []
+            return null
+          }),
+          baseUrl: 'https://tahvel.edu.ee/hois_back'
+        },
+        kriit: { authToken: 'tkn', enabled: true, post: kriitPostMock }
+      }
+      journalListSync.journalLinks = [document.createElement('a')]
+      const origGetInactive = journalListSync.getInactiveStudentsCache
+      journalListSync.getInactiveStudentsCache = mock(async () => ({ byPersonalCode: {} }))
+
+      try {
+        const journalData = await journalListSync.collectJournalData([{ __apiJournal: true, id: 603, nameEt: 'Fresh Subject' }])
+        await journalListSync.proceedWithKriitApiCall(journalData)
+      } finally {
+        journalListSync.getInactiveStudentsCache = origGetInactive
+      }
+
+      expect(kriitPostMock).toHaveBeenCalledTimes(1)
+      const [endpoint, payload] = kriitPostMock.mock.calls[0]
+      expect(endpoint).toBe('/subjects/getDifferences')
+      expect(payload.journals).toHaveLength(1)
+      expect(payload.journals[0].assignments).toEqual([])
+      expect(payload.journals[0].students).toEqual([
+        {
+          studentPersonalCode: '60301010001',
+          studentName: 'Fresh Student',
+          studentGroup: 'IS26',
+          studentIsActive: true,
+          studentIsDeleted: false,
+          studentIsGraduated: false
+        }
+      ])
     })
   })
 
